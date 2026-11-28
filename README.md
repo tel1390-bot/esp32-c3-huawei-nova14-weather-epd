@@ -138,6 +138,19 @@ powershell tools/build.ps1 -PanelTest    # arduino-cli：编译 + 生成 firmwar
 
 > 长按 BOOT 键 3 秒开机 = 清空 WiFi 重新配网（城市/坐标保留）；配网页里的「清空」会把 WiFi 和设置一起清掉。
 
+**网页预览（所见即所得）**
+
+配网页「预览」那一栏的图，是板子现场渲染出来的：`/preview.bmp` 会用示例天气按当前填的城市名画一整版，
+转成 768×552 的 BMP 直出给浏览器。字号、排版、四色和屏上完全一致，所以改完城市名点一下「刷新预览」，
+就能提前看到名字会不会顶到边、会不会自动降到小字号（超过 210px 会自动换 `cjk22`）。
+
+- 预览里的**天气数值是示例数据**（配网时板子还没连上家 WiFi），它的作用只是校验版式；
+- 真实天气要保存重启、联网刷新后才会出现在屏上；
+
+> 为什么不是 2bpp：BMP 标准只认 1/4/8/16/24/32 位，2bpp 浏览器不认。固件每发一行就把 2bpp 帧缓存展开成 4bpp（每字节 2 像素），整幅 210KB 左右。
+> `tools/selftest_bmp.py` 用同一套偏移和调色板在 PC 上生成测试图，再用 PIL 读回逐像素比对 —— 头里的偏移、调色板顺序、位序只要错一个字节，这个自检就会报出来。
+
+
 **方式 B：改 `src/config.h` 重新编译**（适合当"出厂默认值"，或者懒得连热点）
 
 ```c
@@ -184,7 +197,8 @@ Global variables use 144624 bytes (44%) of dynamic memory, leaving 183056 bytes 
 
 ```
 src/
-├── main.cpp          启动流程：读 NVS 配置 → WiFi → NTP → 取天气 → 画 → 刷 → 深睡/配网
+├── main.cpp          启动流程：读 NVS 配置 → WiFi → NTP → 取天气 → 画 → 刷 → 深睡/配网；
+│                     还带配网页（/、/save、/reset）和预览图端点（/preview.bmp，4bpp BMP）
 ├── board.h           引脚、屏参、电池分压比
 ├── config.h          出厂默认值：WiFi / 经纬度 / 城市 / 刷新周期
 ├── settings.h/.cpp   运行期配置：NVS 读写 + 字库缺字检查
@@ -199,6 +213,7 @@ tools/
 ├── gen_fonts.py     生成中文与拉丁点阵字库（支持 --extra 临时加字）
 ├── check_chars.py   检查界面里用到的字是否都有字模
 ├── preview.py       渲染效果示意图（preview.png）
+├── selftest_bmp.py  校验预览图 BMP 头/调色板/位序（PIL 读回逐像素比对）
 └── build.ps1        一键编译（arduino-cli 路线），产物写到 firmware/
 build_sketch/
 └── weather_epd/     arduino-cli 用的 sketch 壳，src 是指向项目 src/ 的目录联接
