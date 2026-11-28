@@ -8,7 +8,6 @@
 #include "canvas.h"
 #include "config.h"
 #include "epd_jd79665.h"
-#include "preview.h"
 #include "settings.h"
 #include "ui.h"
 #include "weather.h"
@@ -161,6 +160,7 @@ static void runPortal() {
     ctx.now = &now;
     ctx.batteryPct = 100;
     ctx.refreshCount = 12;
+    ctx.isPreview = true;   // 页眉显示「版面预览」，别让人当成真实天气
     uiDrawWeather(w, ctx);
 
     g_cfg.city = oldCity;
@@ -247,32 +247,11 @@ static void runPortal() {
               "<button type=button onclick=\"var f=document.getElementById('f');pv.src='/preview.bmp?city='+encodeURIComponent(f.city.value)+'&sub='+encodeURIComponent(f.sub.value)+'&t='+Date.now()\" "
               "style='width:100%;padding:10px;margin:10px 0 20px;font-size:15px;background:#eee;border:1px solid #ccc;border-radius:6px'>刷新预览</button>");
 
-    html += F("<button type=button onclick=\"window.open('/preview?city='+"
-              "encodeURIComponent(document.forms[0].city.value)+'&sub='+"
-              "encodeURIComponent(document.forms[0].sub.value),'_blank')\" "
-              "style='width:100%;padding:12px;font-size:16px;margin-bottom:10px;"
-              "background:#fff;color:#111;border:1px solid #111;border-radius:6px'>"
-              "先看版面效果（用示例数据，不改设置）</button>");
-
     html += F("<button style='width:100%;padding:14px;font-size:17px;background:#111;color:#fff;border:0;border-radius:6px'>"
               "保存并重启</button></form>"
               "<p style='margin-top:24px'><a href='/reset' style='color:#b00'>清空配网与设置</a></p>"
               "</body></html>");
     server.send(200, "text/html; charset=utf-8", html);
-  });
-
-  // 版面预览：用示例数据画一版，直接回一张 768x552 的 BMP
-  server.on("/preview", HTTP_GET, [&]() {
-    String city = server.arg("city");
-    String sub = server.arg("sub");
-    city.trim();
-    sub.trim();
-    if (city.length() > 24) city = city.substring(0, 24);
-    if (sub.length() > 12) sub = sub.substring(0, 12);
-    if (city.length()) g_cfg.city = city;
-    g_cfg.subtitle = sub;
-    Serial.printf("[PREVIEW] %s %s\n", g_cfg.city.c_str(), g_cfg.subtitle.c_str());
-    previewSendBmp(server);
   });
 
   server.on("/save", HTTP_POST, [&]() {
