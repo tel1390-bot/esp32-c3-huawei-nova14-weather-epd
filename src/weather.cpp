@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "weather.h"
 #include "config.h"
+#include "settings.h"
 #include "icons.h"
 #include <math.h>
 #include <HTTPClient.h>
@@ -61,7 +62,7 @@ bool weatherFetch(WeatherData& out) {
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
            "&hourly=temperature_2m,precipitation_probability"
            "&timezone=auto&forecast_days=%d&forecast_hours=%d",
-           LATITUDE, LONGITUDE, DAILY_N, HOURLY_N);
+           g_cfg.lat, g_cfg.lon, DAILY_N, HOURLY_N);
 
   JsonDocument doc;
   if (!httpGetJson(String(url), doc)) {
@@ -119,7 +120,7 @@ bool weatherFetch(WeatherData& out) {
   snprintf(aqUrl, sizeof(aqUrl),
            "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f"
            "&longitude=%.4f&current=us_aqi&timezone=auto",
-           LATITUDE, LONGITUDE);
+           g_cfg.lat, g_cfg.lon);
   JsonDocument aq;
   if (httpGetJson(String(aqUrl), aq)) {
     out.aqi = (uint8_t)(aq["current"]["us_aqi"] | 0);

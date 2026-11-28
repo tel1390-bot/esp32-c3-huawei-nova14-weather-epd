@@ -48,6 +48,7 @@ class Canvas {
 
   // 文本（基线对齐）。缺字时跳过并留出空格。
   void text(const Font& f, int x, int baseline, const char* utf8, Color c);
+  bool hasChar(const Font& f, uint32_t cp) const { return findGlyph(f, cp) != nullptr; }
   void textRight(const Font& f, int xRight, int baseline, const char* utf8, Color c);
   void textCenter(const Font& f, int cx, int baseline, const char* utf8, Color c);
   int textWidth(const Font& f, const char* utf8) const;

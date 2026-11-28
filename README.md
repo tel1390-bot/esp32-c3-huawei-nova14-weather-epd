@@ -118,21 +118,39 @@ powershell tools/build.ps1 -PanelTest    # arduino-cli：编译 + 生成 firmwar
 - 色块正常 → 接线和驱动都对，可以进下一步；
 - 全白/全黑/花屏 → 看下面的「排障」一节。
 
-### 3. 改配置
+### 3. 改配置（两种方式，推荐用手机网页改）
 
-只改 `src/config.h`：
+**方式 A：配网页改（不用重新编译）**
+
+第一次开机 WiFi 连不上（或者烧的固件里还是占位 WiFi）时，板子会开热点 `WeatherEPD-XXXX`。
+手机连上这个热点，浏览器打开 `http://192.168.4.1`，页面上可以填：
+
+| 字段 | 说明 |
+|---|---|
+| WiFi 名称 / 密码 | 家里 2.4G 网络（C3 不支持 5G） |
+| 城市名 | 屏上显示的名字，**字库里已内置全国省会和主要城市**（镇江、丹阳、南京、常州、无锡…） |
+| 副标题 | 城市名旁边的小字，可留空 |
+| 纬度 / 经度 | Open-Meteo 用这个坐标取天气，不确定填到小数点后 2 位就够 |
+| 刷新周期 | 5–1440 分钟，改完立刻生效 |
+
+保存后自动重启，所有设置存进 NVS（掉电不丢）。页面底部还有「清空配网与设置」。
+配网页面还会**检查字库缺字**：如果填的城市名里有没做字模的汉字，会直接提示你去补字，不会让你烧完才发现屏上是空白。
+
+> 长按 BOOT 键 3 秒开机 = 清空 WiFi 重新配网（城市/坐标保留）；配网页里的「清空」会把 WiFi 和设置一起清掉。
+
+**方式 B：改 `src/config.h` 重新编译**（适合当"出厂默认值"，或者懒得连热点）
 
 ```c
 #define WIFI_SSID     "你家WiFi"
 #define WIFI_PASSWORD "密码"
-#define LATITUDE      32.1877      // 镇江
-#define LONGITUDE     119.4250
-#define CITY_NAME     "镇江"
-#define SUBTITLE      "江苏"
-#define SLEEP_MINUTES 30
+#define DEFAULT_LATITUDE  32.1877      // 镇江
+#define DEFAULT_LONGITUDE 119.4250
+#define DEFAULT_CITY      "镇江"
+#define DEFAULT_SUBTITLE  "江苏"
+#define DEFAULT_SLEEP_MINUTES 30
 ```
 
-> `CITY_NAME` 里的字必须在字库里，换城市名请跑一次 `tools/gen_fonts.py`（见下文）。
+> `config.h` 里的值只是**出厂默认值**，只要配网页保存过一次，就以 NVS 里的为准。
 
 ### 4. 编译烧录
 
@@ -141,12 +159,13 @@ pio run -e weather -t upload             # PlatformIO
 powershell tools/build.ps1               # arduino-cli → firmware/weather_epd.bin
 ```
 
-实测（arduino-cli + esp32 core 3.3.12，huge_app 分区）：
+实测（arduino-cli + esp32 core 3.3.12，huge_app 分区，含全国城市字库 + 配网页）：
 
 ```
-Sketch uses 1256685 bytes (39%) of program storage space. Maximum is 3145728 bytes.
-Global variables use 144576 bytes (44%) of dynamic memory, leaving 183104 bytes for local variables.
+Sketch uses 1317051 bytes (41%) of program storage space. Maximum is 3145728 bytes.
+Global variables use 144624 bytes (44%) of dynamic memory, leaving 183056 bytes for local variables.
 ```
+
 
 也就是说 106KB 帧缓存 + 64KB 字库压完，还留 183KB 堆给 WiFi + TLS，**C3 无 PSRAM 也够用**（这是本项目最担心的点，已通过实测编译 + 内存统计排除）。
 
@@ -154,10 +173,10 @@ Global variables use 144576 bytes (44%) of dynamic memory, leaving 183104 bytes 
 
 ### 5. 首次开机会怎样
 
-1. 连 WiFi（15s 超时）→ 失败则开热点 `WeatherEPD-XXXX`，手机连上后浏览器打开 `192.168.4.1` 填 WiFi，保存重启；
+1. 连 WiFi（15s 超时）→ 失败则开热点 `WeatherEPD-XXXX`，手机连上后浏览器打开 `192.168.4.1`，一次填完 WiFi + 城市 + 坐标 + 刷新周期，保存重启；
 2. NTP 对时（阿里/腾讯）；
 3. 拉 Open-Meteo 天气 + 空气质量；
-4. 画屏 → 刷新（约 14s）→ 面板深睡 → C3 深睡 30 分钟。
+4. 画屏 → 刷新（约 14s）→ 面板深睡 → C3 深睡（默认 30 分钟，配网页可改）。
 
 ---
 
@@ -165,18 +184,19 @@ Global variables use 144576 bytes (44%) of dynamic memory, leaving 183104 bytes 
 
 ```
 src/
-├── main.cpp          启动流程：WiFi → NTP → 取天气 → 画 → 刷 → 深睡/配网
+├── main.cpp          启动流程：读 NVS 配置 → WiFi → NTP → 取天气 → 画 → 刷 → 深睡/配网
 ├── board.h           引脚、屏参、电池分压比
-├── config.h          WiFi / 经纬度 / 城市 / 刷新周期  ← 只需改这里
+├── config.h          出厂默认值：WiFi / 经纬度 / 城市 / 刷新周期
+├── settings.h/.cpp   运行期配置：NVS 读写 + 字库缺字检查
 ├── canvas.h/.cpp     768×552 2bpp 四色画布（点/线/矩形/圆/文字/位图）
 ├── fonts.h          字体声明
-├── fonts_data.cpp   tools/gen_fonts.py 生成的 1bpp 点阵（≈64KB，放 flash）
+├── fonts_data.cpp   tools/gen_fonts.py 生成的 1bpp 点阵（≈140KB，放 flash）
 ├── epd_jd79665.*    JD79665 初始化/写屏/刷新/深睡（移植自 InkSight，MIT）
 ├── weather.*        Open-Meteo 请求、WMO 代码→中文、风力/风向/AQI
 ├── icons.cpp        四色天气图标（程序绘制，无图片资源）
 └── ui.cpp           版面：页眉/左栏/5 日预报/24 小时曲线/页脚/错误页
 tools/
-├── gen_fonts.py     生成中文与拉丁点阵字库
+├── gen_fonts.py     生成中文与拉丁点阵字库（支持 --extra 临时加字）
 ├── check_chars.py   检查界面里用到的字是否都有字模
 ├── preview.py       渲染效果示意图（preview.png）
 └── build.ps1        一键编译（arduino-cli 路线），产物写到 firmware/
@@ -187,17 +207,22 @@ firmware/
 └── weather_epd.bin  天气固件（整片镜像，烧 0x0）
 ```
 
-### 想加字 / 换字体
+### 想加字 / 换城市
+
+字库默认含 **全国 34 个省级行政区 + 100 多个主要城市名 + 界面用语**，约 700 个汉字 × 3 个字号（16/22/28px）+ 拉丁 5 个字号，一共约 140KB flash。
+
+你要的地名不在里面时，两种加法：
 
 ```bash
-# 1. 在 tools/gen_fonts.py 的 CJK_CHARSET 里加上你的城市名等汉字
-# 2. 重新生成（会覆盖 src/fonts.h、src/fonts_data.cpp）
-python tools/gen_fonts.py
-# 3. 校验界面所有字符串都有字模
+# 临时加几个字（最省事，不用改脚本）
+python tools/gen_fonts.py --extra "句容茅山"
 python tools/check_chars.py
+
+# 永久加：把字写进 tools/gen_fonts.py 的 CJK_CHARSET 再跑一次
+python tools/gen_fonts.py
 ```
 
-字库默认 295 个汉字 × 3 个字号（16/22/28px）+ 拉丁 5 个字号，一共约 64KB flash。
+> 配网页保存城市名时会用 `font_cjk28` 校验缺字，缺字会直接提示——所以先补字库再加城市名，否则屏上是空白。
 
 ---
 
@@ -209,7 +234,7 @@ python tools/check_chars.py
 | 面板刷新 | ~25mA | 14s |
 | C3 深睡 | ~15–30µA | 30min |
 
-一次刷新约 0.35mAh，30 分钟一刷 ≈ 17mAh/天 → **2000mAh 电池可跑 3 个月以上**。把 `SLEEP_MINUTES` 改 60 基本就是半年。
+一次刷新约 0.35mAh，30 分钟一刷 ≈ 17mAh/天 → **2000mAh 电池可跑 3 个月以上**。把配网页里的刷新周期改成 60 分钟基本就是半年。
 
 > 四色屏刷新一次要 14 秒，且不能局刷，所以不建议做"每分钟更新时钟"，这块屏的正确用法就是低频刷新。
 

@@ -5,6 +5,7 @@
 #include "icons.h"
 #include "board.h"
 #include "config.h"
+#include "settings.h"
 #include <math.h>
 
 // ─────────────────────────────────────────────────────────────
@@ -26,9 +27,17 @@ static void header(const UiContext& ctx) {
            WEEK_CN[ctx.now->tm_wday]);
   canvas.text(font_cjk22, LEFT_X, HEADER_Y, buf, BLACK);
 
-  canvas.text(font_cjk28, 268, HEADER_Y, CITY_NAME, BLACK);
-  canvas.text(font_cjk16, 268 + canvas.textWidth(font_cjk28, CITY_NAME) + 8, HEADER_Y,
-              SUBTITLE, BLACK);
+  // 城市名：配网页可能填了长名字，超过 210px 就降一档字号，避免挤到电量图标
+  const Font* fc = &font_cjk28;
+  int cityW = canvas.textWidth(*fc, g_cfg.city.c_str());
+  if (cityW > 210) {
+    fc = &font_cjk22;
+    cityW = canvas.textWidth(*fc, g_cfg.city.c_str());
+  }
+  canvas.text(*fc, 268, HEADER_Y, g_cfg.city.c_str(), BLACK);
+  if (g_cfg.subtitle.length()) {
+    canvas.text(font_cjk16, 276 + cityW, HEADER_Y - 2, g_cfg.subtitle.c_str(), BLACK);
+  }
 
   // 右上角电量
   int bx = 690, by = 26, bw = 46, bh = 16;
@@ -178,7 +187,7 @@ static void footer(const WeatherData& w, const UiContext& ctx) {
   snprintf(buf, sizeof(buf), "更新 %02d:%02d", ctx.now->tm_hour, ctx.now->tm_min);
   canvas.textRight(font_cjk16, RIGHT_EDGE, 480, buf, BLACK);
 
-  snprintf(buf, sizeof(buf), "第 %d 次 · 每 %d 分钟", ctx.refreshCount, SLEEP_MINUTES);
+  snprintf(buf, sizeof(buf), "第 %d 次 · 每 %d 分钟", ctx.refreshCount, g_cfg.sleepMin);
   canvas.text(font_cjk16, MARGIN, 516, buf, BLACK);
 
   canvas.textRight(font_latin16, RIGHT_EDGE, 516, "ESP32-C3", BLACK);
@@ -213,7 +222,7 @@ void uiDrawError(const char* title, const char* sub, const char* hint, const UiC
   if (hint && hint[0]) canvas.textCenter(font_cjk16, cx, 402, hint, RED);
 
   char buf[48];
-  snprintf(buf, sizeof(buf), "将在 %d 分钟后重试", SLEEP_MINUTES);
+  snprintf(buf, sizeof(buf), "将在 %d 分钟后重试", g_cfg.sleepMin);
   canvas.textCenter(font_cjk16, cx, 470, buf, BLACK);
 }
 

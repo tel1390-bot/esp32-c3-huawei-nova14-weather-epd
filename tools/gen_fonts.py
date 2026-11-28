@@ -41,6 +41,29 @@ CJK_CHARSET = (
     "注意保暖防携带伞出行晒舒适干燥潮湿闷热寒冷凉温暖"
     # 地名（默认: 江苏镇江）
     "江苏镇江丹阳界牌市镇区省中国"
+    # 省级行政区 + 主要城市名（配网页能自由改城市，常用地名都预先做进字库）
+    "北京天津上海重庆河北山西辽宁吉林黑龙江浙江安徽福建江西山东河南湖北湖南广东海南"
+    "四川贵州云南陕西甘肃青海台湾内蒙古广西西藏宁夏新疆香港澳门"
+    "南京无锡常州苏州南通连云港淮安盐城扬州泰州宿迁句容扬中孟河"
+    "杭州宁波温州嘉兴湖州绍兴金华台州义乌合肥芜湖蚌埠安庆马鞍山"
+    "福州厦门泉州漳州莆田南昌九江上饶赣州景德镇"
+    "济南青岛烟台潍坊淄博临沂济宁威海日照"
+    "郑州洛阳开封新乡南阳许昌"
+    "武汉宜昌襄阳荆州十堰"
+    "长沙株洲湘潭岳阳常德衡阳"
+    "广州深圳珠海佛山东莞中山惠州汕头湛江"
+    "南宁桂林柳州北海海口三亚三沙"
+    "成都绵阳德阳宜宾泸州南充"
+    "贵阳遵义六盘水昆明曲靖大理丽江玉溪"
+    "西安宝鸡咸阳渭南延安汉中"
+    "兰州天水西宁银川石嘴山乌鲁木齐克拉玛依喀什伊宁"
+    "呼和浩特包头鄂尔多斯赤峰"
+    "沈阳大连鞍山抚顺本溪丹东锦州营口"
+    "长春吉林四平延边通化"
+    "哈尔滨齐齐哈尔大庆牡丹江佳木斯"
+    "石家庄唐山保定秦皇岛邯郸邢台沧州廊坊张家口承德"
+    "太原大同长治临汾运城"
+    "拉萨日喀则林芝台北高雄台中台南新竹基隆"
     # 半角数字与符号（让中英混排可以用同一套字体）
     "0123456789%°.-+:/()hPaAQI"
     # 界面用语补充
@@ -118,10 +141,19 @@ def emit(spec_name, path, size, charset):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser(description="生成墨水屏点阵字库")
+    ap.add_argument("--extra", default="", help="额外加进字库的字符，例如 --extra 常州无锡")
+    args = ap.parse_args()
+
+    charset = CJK_CHARSET + args.extra
+    specs = [s if s[3] != CJK_CHARSET else (s[0], s[1], s[2], charset) for s in SPECS]
+
     decl = []
     data = []
-    for name, path, size, charset in SPECS:
-        glyphs, blob = emit(name, path, size, charset)
+    for name, path, size, charset_ in specs:
+        glyphs, blob = emit(name, path, size, charset_)
         decl.append(
             f"extern const Font font_{name};\n"
         )
@@ -154,7 +186,8 @@ def main():
     with open(os.path.join(SRC, "fonts.h"), "w", encoding="utf-8") as f:
         f.write(header)
 
-    body = """#include "fonts.h"
+    body = """#include <Arduino.h>
+#include "fonts.h"
 
 """ + "\n\n".join(data) + "\n"
     with open(os.path.join(SRC, "fonts_data.cpp"), "w", encoding="utf-8") as f:

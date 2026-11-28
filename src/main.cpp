@@ -8,6 +8,7 @@
 #include "canvas.h"
 #include "config.h"
 #include "epd_jd79665.h"
+#include "settings.h"
 #include "ui.h"
 #include "weather.h"
 #include "icons.h"
@@ -34,7 +35,21 @@ static uint8_t readBatteryPct() {
   return 0;
 }
 
-// ── 配网（仅在 WiFi 连不上时出现）────────────────────────────
+// ── 配网 + 设置（仅在 WiFi 连不上或长按 BOOT 时出现）────────────
+static String htmlEscape(const String& s) {
+  String o;
+  o.reserve(s.length() + 8);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"') o += "&quot;";
+    else if (c == '<') o += "&lt;";
+    else if (c == '>') o += "&gt;";
+    else if (c == '&') o += "&amp;";
+    else o += c;
+  }
+  return o;
+}
+
 static void runPortal() {
   Preferences prefs;
   prefs.begin("wifi", false);
@@ -50,26 +65,123 @@ static void runPortal() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(ap);
   WebServer server(80);
+
   server.on("/", HTTP_GET, [&]() {
-    String html = F("<!doctype html><meta name=viewport content=width=device-width>"
-                    "<body style='font-family:sans-serif;padding:24px'>"
-                    "<h2>墨水屏天气站 配网</h2><form method=post action=/save>"
-                    "WiFi 名称<br><input name=s style='width:100%;padding:8px'><br><br>"
-                    "WiFi 密码<br><input name=p type=password style='width:100%;padding:8px'><br><br>"
-                    "<button style='padding:10px 24px;font-size:16px'>保存并重启</button>"
-                    "</form></body>");
+    String city = htmlEscape(g_cfg.city);
+    String sub = htmlEscape(g_cfg.subtitle);
+    char latBuf[16], lonBuf[16];
+    snprintf(latBuf, sizeof(latBuf), "%.4f", g_cfg.lat);
+    snprintf(lonBuf, sizeof(lonBuf), "%.4f", g_cfg.lon);
+
+    String html = F("<!doctype html><html><head><meta charset=utf-8>"
+                    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>墨水屏天气站</title></head>"
+                    "<body style='font-family:system-ui,sans-serif;padding:20px;max-width:520px;margin:auto'>"
+                    "<h2 style='margin-bottom:4px'>墨水屏天气站</h2>"
+                    "<p style='color:#666;margin-top:0'>热点已连上，填完保存会自动重启</p>"
+                    "<form method=post action=/save>");
+
+    html += F("<h3>WiFi</h3>"
+              "<label>名称</label><br><input name=s value='");
+    html += htmlEscape(ssid);
+    html += F("' style='width:100%;padding:10px;font-size:16px;margin:4px 0 12px'>"
+              "<label>密码（公开网络可留空）</label><br>"
+              "<input name=p type=password value='");
+    html += htmlEscape(pass);
+    html += F("' style='width:100%;padding:10px;font-size:16px;margin:4px 0 16px'>");
+
+    html += F("<h3>显示</h3>"
+              "<label>城市名（字库内已有的汉字，如 镇江 / 丹阳）</label><br>"
+              "<input name=city value='");
+    html += city;
+    html += F("' style='width:100%;padding:10px;font-size:16px;margin:4px 0 12px'>"
+              "<label>副标题（可留空）</label><br><input name=sub value='");
+    html += sub;
+    html += F("' style='width:100%;padding:10px;font-size:16px;margin:4px 0 16px'>");
+
+    html += F("<h3>位置（Open-Meteo 用这个坐标）</h3>"
+              "<div style='display:flex;gap:12px'>"
+              "<div style='flex:1'><label>纬度</label><br><input name=lat type=number step=0.0001 value='");
+    html += latBuf;
+    html += F("' style='width:100%;padding:10px;font-size:16px'></div>"
+              "<div style='flex:1'><label>经度</label><br><input name=lon type=number step=0.0001 value='");
+    html += lonBuf;
+    html += F("' style='width:100%;padding:10px;font-size:16px'></div></div>"
+              "<p style='color:#666;font-size:14px'>不确定就填到小数点后 2 位，例如镇江 32.19 / 119.43</p>");
+
+    html += F("<h3>刷新周期</h3>"
+              "<label>多少分钟刷一次（5–1440）</label><br>"
+              "<input name=sleep type=number min=5 max=1440 value='");
+    html += String(g_cfg.sleepMin);
+    html += F("' style='width:100%;padding:10px;font-size:16px;margin:4px 0 20px'>");
+
+    html += F("<button style='width:100%;padding:14px;font-size:17px;background:#111;color:#fff;border:0;border-radius:6px'>"
+              "保存并重启</button></form>"
+              "<p style='margin-top:24px'><a href='/reset' style='color:#b00'>清空配网与设置</a></p>"
+              "</body></html>");
     server.send(200, "text/html; charset=utf-8", html);
   });
+
   server.on("/save", HTTP_POST, [&]() {
-    Preferences p2;
-    p2.begin("wifi", false);
-    p2.putString("ssid", server.arg("s"));
-    p2.putString("pass", server.arg("p"));
-    p2.end();
-    server.send(200, "text/html; charset=utf-8", "<h2>已保存，正在重启…</h2>");
+    String s = server.arg("s");
+    String p = server.arg("p");
+    String city = server.arg("city");
+    String sub = server.arg("sub");
+    city.trim();
+    sub.trim();
+    float lat = server.arg("lat").toFloat();
+    float lon = server.arg("lon").toFloat();
+    int sleepMin = server.arg("sleep").toInt();
+    if (sleepMin <= 0) sleepMin = DEFAULT_SLEEP_MINUTES;
+
+    if (!cfgSave(city, sub, lat, lon, sleepMin)) {
+      server.send(200, "text/html; charset=utf-8",
+                  "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>"
+                  "<h3>保存失败</h3><p>城市名不能为空，纬度要在 -90~90，经度要在 -180~180。</p>"
+                  "<p><a href='/'>返回修改</a></p></body>");
+      return;
+    }
+
+    Preferences w;
+    w.begin("wifi", false);
+    w.putString("ssid", s);
+    w.putString("pass", p);
+    w.end();
+
+    // 字库覆盖检查：城市名/副标题里有没有没做字模的字
+    uint32_t miss = cfgMissingGlyph(city);
+    if (!miss) miss = cfgMissingGlyph(sub);
+    String tail;
+    if (miss) {
+      tail = F("<div style='background:#fff3cd;padding:12px;border-radius:6px'>"
+               "<b>注意：字库里缺字</b><br>"
+               "这个字在 28px 字库里没有字模，屏上会显示成空白。"
+               "请把该字加进 <code>tools/gen_fonts.py</code> 的 CJK_CHARSET，"
+               "跑一次 <code>python tools/gen_fonts.py</code> 后重新烧录。</div>");
+      Serial.printf("[CFG] 字库缺字 U+%04X\n", (unsigned)miss);
+    }
+
+    String html = F("<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>"
+                    "<h2>已保存</h2><p>正在重启…</p>");
+    html += tail;
+    server.send(200, "text/html; charset=utf-8", html);
+    delay(2000);
+    ESP.restart();
+  });
+
+  server.on("/reset", HTTP_GET, [&]() {
+    Preferences w;
+    w.begin("wifi", false);
+    w.clear();
+    w.end();
+    cfgClear();
+    server.send(200, "text/html; charset=utf-8",
+                "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>"
+                "<h2>已清空</h2><p>正在重启，之后会重新开热点。</p></body>");
     delay(1500);
     ESP.restart();
   });
+
   server.begin();
 
   uiDrawWifiPortal(ap);
@@ -122,9 +234,9 @@ static bool syncTime(struct tm& out) {
 static void goSleep() {
   WiFi.disconnect(true, true);
   WiFi.mode(WIFI_OFF);
-  Serial.printf("[SYS] 进入深睡 %d 分钟\n", SLEEP_MINUTES);
+  Serial.printf("[SYS] 进入深睡 %d 分钟\n", g_cfg.sleepMin);
   Serial.flush();
-  esp_sleep_enable_timer_wakeup((uint64_t)SLEEP_MINUTES * 60ULL * 1000000ULL);
+  esp_sleep_enable_timer_wakeup((uint64_t)g_cfg.sleepMin * 60ULL * 1000000ULL);
   esp_deep_sleep_start();
 }
 
@@ -146,6 +258,8 @@ void setup() {
   pinMode(PIN_BTN, INPUT_PULLUP);
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, HIGH);  // 灭
+
+  cfgLoad();  // 先读 NVS 里的城市/坐标/周期（没有则用 config.h 默认值）
 
   // 上电时按住 BOOT 键 3 秒 = 清空 WiFi 配置，重新配网
   if (digitalRead(PIN_BTN) == LOW) {
