@@ -1,27 +1,24 @@
-# 构建产物（体积大、可重新生成，不入库）
-.pio/
+﻿# 鏋勫缓浜х墿锛堜綋绉ぇ銆佸彲閲嶆柊鐢熸垚锛屼笉鍏ュ簱锛?.pio/
 .acli_build/
 .acli_build_pt/
 .acli_out/
 .acli_out_pt/
 *.log
 
-# arduino-cli sketch 里的 src 目录联接，由 tools/build.ps1 自动重建
+# arduino-cli sketch 閲岀殑 src 鐩綍鑱旀帴锛岀敱 tools/build.ps1 鑷姩閲嶅缓
 build_sketch/weather_epd/src
 
-# arduino-cli 默认在 sketch 内建的构建目录
-build_sketch/weather_epd/build/
+# arduino-cli 榛樿鍦?sketch 鍐呭缓鐨勬瀯寤虹洰褰?build_sketch/weather_epd/build/
 
-# 编译好的整片镜像放 GitHub Releases，不每次提交 4MB 二进制
-firmware/*.bin
+# 缂栬瘧濂界殑鏁寸墖闀滃儚鏀?GitHub Releases锛屼笉姣忔鎻愪氦 4MB 浜岃繘鍒?firmware/*.bin
 
 # Python
 __pycache__/
 *.pyc
 
-# 编辑器 / 系统
+# 缂栬緫鍣?/ 绯荤粺
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-preview_check.bmp
+preview_bmp_test.bmp
