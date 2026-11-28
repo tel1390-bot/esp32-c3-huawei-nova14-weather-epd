@@ -5,6 +5,8 @@
 - **屏幕**：华为 Nova14 墨水屏手机壳里的 3.98 寸四色电子纸（**768×552**，黑/白/红/黄，驱动 IC **JD79665**，SPI）
 - **主控**：ESP32-C3 SuperMini（4MB Flash，无 PSRAM，单核 RISC-V）
 
+> 现成固件：[Releases](https://github.com/tel1390-bot/esp32-c3-huawei-nova14-weather-epd/releases)｜问题反馈：[Issues](https://github.com/tel1390-bot/esp32-c3-huawei-nova14-weather-epd/issues)
+
 ![效果示意图](preview.png)
 
 > 上图是 `tools/preview.py` 按固件里同一套坐标参数渲染的效果稿，实际屏幕颜色会更"哑光"一些（四色电子纸的红色偏砖红、黄色偏土黄）。
