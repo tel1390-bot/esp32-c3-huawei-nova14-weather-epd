@@ -136,6 +136,8 @@ powershell tools/build.ps1 -PanelTest    # arduino-cli：编译 + 生成 firmwar
 保存后自动重启，所有设置存进 NVS（掉电不丢）。页面底部还有「清空配网与设置」。
 配网页面还会**检查字库缺字**：如果填的城市名里有没做字模的汉字，会直接提示你去补字，不会让你烧完才发现屏上是空白。
 
+> **「先看版面效果」按钮**：表单里改完城市名，不保存也能先点一下——板子会用示例天气数据画一版 768×552 的真版面，直接回一张 BMP 在浏览器里打开（212KB，手机上等一两秒）。看得就是屏上的排布：城市名放不放得下、字号会不会挤到电量图标、5 日列宽度、曲线高度。页眉会写「版面预览」，避免误当成真实天气。
+
 > 长按 BOOT 键 3 秒开机 = 清空 WiFi 重新配网（城市/坐标保留）；配网页里的「清空」会把 WiFi 和设置一起清掉。
 
 **网页预览（所见即所得）**
@@ -202,6 +204,7 @@ src/
 ├── board.h           引脚、屏参、电池分压比
 ├── config.h          出厂默认值：WiFi / 经纬度 / 城市 / 刷新周期
 ├── settings.h/.cpp   运行期配置：NVS 读写 + 字库缺字检查
+├── preview.h/.cpp   配网页的版面预览：示例数据画版 → 4bpp BMP 逐行输出
 ├── canvas.h/.cpp     768×552 2bpp 四色画布（点/线/矩形/圆/文字/位图）
 ├── fonts.h          字体声明
 ├── fonts_data.cpp   tools/gen_fonts.py 生成的 1bpp 点阵（≈140KB，放 flash）
@@ -212,6 +215,7 @@ src/
 tools/
 ├── gen_fonts.py     生成中文与拉丁点阵字库（支持 --extra 临时加字）
 ├── check_chars.py   检查界面里用到的字是否都有字模
+├── check_bmp.py     离线校验 /preview 输出格式（把 preview.png 转成同样的 4bpp BMP）
 ├── preview.py       渲染效果示意图（preview.png）
 ├── selftest_bmp.py  校验预览图 BMP 头/调色板/位序（PIL 读回逐像素比对）
 └── build.ps1        一键编译（arduino-cli 路线），产物写到 firmware/

@@ -23,9 +23,14 @@ static const char* WEEK_CN[7] = {"周日", "周一", "周二", "周三", "周四
 
 static void header(const UiContext& ctx) {
   char buf[48];
-  snprintf(buf, sizeof(buf), "%d月%d日 %s", ctx.now->tm_mon + 1, ctx.now->tm_mday,
-           WEEK_CN[ctx.now->tm_wday]);
-  canvas.text(font_cjk22, LEFT_X, HEADER_Y, buf, BLACK);
+  if (ctx.isPreview) {
+    // 配网页预览：没有真实日期，明确标出来，避免误以为是真数据
+    canvas.text(font_cjk22, LEFT_X, HEADER_Y, "版面预览", BLACK);
+  } else {
+    snprintf(buf, sizeof(buf), "%d月%d日 %s", ctx.now->tm_mon + 1, ctx.now->tm_mday,
+             WEEK_CN[ctx.now->tm_wday]);
+    canvas.text(font_cjk22, LEFT_X, HEADER_Y, buf, BLACK);
+  }
 
   // 城市名：配网页可能填了长名字，超过 210px 就降一档字号，避免挤到电量图标
   const Font* fc = &font_cjk28;
